@@ -126,6 +126,11 @@ Built for **AI Quality Engineering Leads**, **Principal QEs**, and **QA Managers
   │  • soak-gate.yml (5x, 0 retries)│  Promotes @quarantine -> @nightly via PR
   │  • dashboard/app.py             │  Streamlit KPI & readiness view
   └─────────────────────────────────┘
+  
+
+https://github.com/user-attachments/assets/e7548db6-b231-440a-8a0b-06e28fe6de9d
+
+
 
   Implemented Modules & Governance GuardrailsLayerFileGuardrail EnforcedMCP Tool Layermcp_servers/issue_tracker_mcp_server.pyStrict tool allowlist and structured ticket contractStage 1: Intakeagents/intake_planner_agent.pyBlocks poisoned/ambiguous tickets before design beginsStage 2: Designagents/test_design_agent.pyDeterministic priority (P0–P2) and runner scoringStage 3: Triageagents/execution_triage_agent.pySeparates product defects, env issues, and flaky noiseStage 4: Authoragents/automation_author_agent.pyGenerates @quarantine drafts + PR manifest (no direct main push)Security Canarygovernance/prompt_injection_canaries.pyVerifies adversarial ticket payloads trigger BLOCKED_SECURITYTrace Budgetsgovernance/trace_budget_assertions.pyEnforces step caps, token ceilings, tool order & forbidden toolsTest Suitetests/test_governance_gates.pyAutomated pytest verification of governance guardrailsPR CI Gate.github/workflows/pr-governance-gate.ymlRuns canaries, trace budgets, smoke pipeline & pytest on every PR5-Run Soak Gate.github/workflows/soak-gate.ymlRuns 5 consecutive zero-retry passes; opens @nightly promotion PRKPI Dashboarddashboard/app.pyStreamlit view for intake status, risk tiers, canaries & token spendQuickstart (End-to-End Local Run)Run the full Stage 1 → Stage 4 pipeline and governance audits locally (works on Python 3.11–3.15):Bash# 1. Stage 1: Intake & Security Gate
 python -m agents.intake_planner_agent QA-101
