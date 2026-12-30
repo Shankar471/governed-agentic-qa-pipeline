@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       test_path:
-        description: "Path to @quarantine test file to soak-test (e.g., tests_playwright/quarantine/test_checkout_validation.py)"
+        description: "Path to @quarantine test file to soak-test (e.g., tests_playwright/quarantine/test_sample_quarantine.py)"
         required: true
         type: string
       soak_runs:
@@ -27,10 +27,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -74,7 +74,7 @@ jobs:
 
       - name: Upload soak telemetry reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: soak-gate-reports
           path: artifacts/soak_reports/
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Move soaked test from quarantine to nightly & update marker
         env:
@@ -100,7 +100,7 @@ jobs:
           sed -i 's/@pytest\.mark\.quarantine/@pytest.mark.nightly/g' "${DEST_PATH}"
 
       - name: Create reviewable Promotion Pull Request (HITL Audit Trail)
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           commit-message: "chore(qa): promote ${{ inputs.test_path }} to @nightly after 5/5 soak passes"
           branch: "qa-promote/nightly-${{ github.run_id }}"
