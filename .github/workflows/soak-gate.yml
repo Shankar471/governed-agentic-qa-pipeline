@@ -1,0 +1,115 @@
+name: Governed 5-Run Soak & Nightly Promotion Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_path:
+        description: "Path to @quarantine test file to soak-test (e.g., tests_playwright/quarantine/test_checkout_validation.py)"
+        required: true
+        type: string
+      soak_runs:
+        description: "Number of consecutive clean passes required for promotion"
+        required: false
+        default: "5"
+        type: string
+  pull_request:
+    paths:
+      - "tests_playwright/quarantine/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  soak-validation:
+    name: "Soak Run (${{ inputs.soak_runs || '5' }}x Consecutive, Zero Retries)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install test & Playwright dependencies
+        run: |
+          pip install --upgrade pip
+          pip install playwright pytest pytest-json-report
+          playwright install chromium --with-deps
+
+      - name: Execute N consecutive isolated soak runs (0 retries allowed)
+        id: soak
+        env:
+          TARGET_PATH: ${{ inputs.test_path || 'tests_playwright/quarantine' }}
+          REQUIRED_RUNS: ${{ inputs.soak_runs || '5' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/soak_reports
+          PASS_STREAK=0
+
+          for i in $(seq 1 "${REQUIRED_RUNS}"); do
+            echo "=== Soak Iteration ${i}/${REQUIRED_RUNS} for ${TARGET_PATH} ==="
+            if pytest "${TARGET_PATH}" \
+              -m quarantine \
+              --maxfail=1 \
+              --tb=short \
+              --json-report \
+              --json-report-file="artifacts/soak_reports/run_${i}.json"; then
+              PASS_STREAK=$((PASS_STREAK + 1))
+              echo "Iteration ${i}: PASS (streak=${PASS_STREAK}/${REQUIRED_RUNS})"
+            else
+              echo "Iteration ${i}: FAIL — flakiness or defect detected. Blocking @nightly promotion."
+              echo "soak_passed=false" >> "$GITHUB_OUTPUT"
+              echo "pass_streak=${PASS_STREAK}" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+          done
+
+          echo "soak_passed=true" >> "$GITHUB_OUTPUT"
+          echo "pass_streak=${PASS_STREAK}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload soak telemetry reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-gate-reports
+          path: artifacts/soak_reports/
+
+  promote-to-nightly:
+    name: "Open Promotion PR (@quarantine -> @nightly)"
+    needs: soak-validation
+    if: github.event_name == 'workflow_dispatch' && needs.soak-validation.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Move soaked test from quarantine to nightly & update marker
+        env:
+          TEST_PATH: ${{ inputs.test_path }}
+        run: |
+          set -euo pipefail
+          BASENAME=$(basename "${TEST_PATH}")
+          DEST_PATH="tests_playwright/nightly/${BASENAME}"
+          mkdir -p tests_playwright/nightly
+          git mv "${TEST_PATH}" "${DEST_PATH}"
+          sed -i 's/@pytest\.mark\.quarantine/@pytest.mark.nightly/g' "${DEST_PATH}"
+
+      - name: Create reviewable Promotion Pull Request (HITL Audit Trail)
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "chore(qa): promote ${{ inputs.test_path }} to @nightly after 5/5 soak passes"
+          branch: "qa-promote/nightly-${{ github.run_id }}"
+          title: "Promote to @nightly: ${{ inputs.test_path }} (5/5 Soak Verified)"
+          body: |
+            ### Governed Soak Gate Promotion
+            - **Source Test:** `${{ inputs.test_path }}`
+            - **Soak Verification:** Passed **${{ inputs.soak_runs || '5' }}/${{ inputs.soak_runs || '5' }}** consecutive isolated runs with zero retries.
+            - **Governance Note:** Automated promotion opens a reviewable PR (never commits directly to `main`).
+          labels: |
+            qa-governance
+            nightly-promotion
