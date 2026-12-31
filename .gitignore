@@ -5,3 +5,6 @@ __pycache__/
 artifacts/
 dashboard/metrics_store.sqlite
 .env
+
+*.mp4
+test-results/
