@@ -138,3 +138,65 @@ python -m streamlit run dashboard/app.py
 2. **0:45–1:30 — Run Stage 1 → Stage 4 Live:** Run the four `python -m agents.*` commands on `QA-101`. Point out that `QA-101` is flagged `HIGH` risk, `QA-101-TC-03` (`0.80`) is held back from auto-authoring, and Stage 4 writes `@pytest.mark.quarantine` files with `"commit_directly_to_main": false`.
 3. **1:30–2:15 — Prove the "AI Auditor" Guardrails:** Run `python -m governance.prompt_injection_canaries` (3/3 poisoned tickets blocked, 1/1 clean ticket passed) and `python -m governance.trace_budget_assertions` (2,050 tokens / 3 steps within budget).
 4. **2:15–3:00 — CI Promotion & Executive View:** Open GitHub Actions to show `pr-governance-gate.yml` (checks on every PR) and `soak-gate.yml` (5 consecutive zero-retry passes required to open a `@nightly` promotion PR), closing on `dashboard/app.py` for leadership visibility.
+## Quickstart & Usage
+
+### 1. Clone & Set Up Environment
+```bash
+git clone [https://github.com/Shankar471/governed-agentic-qa-pipeline.git](https://github.com/Shankar471/governed-agentic-qa-pipeline.git)
+cd governed-agentic-qa-pipeline
+
+# Create and activate a virtual environment
+python -m venv .venv
+# Windows (PowerShell):
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+# Install project dependencies
+pip install -e .
+```
+
+### 2. Run the 4-Stage Agentic QA Pipeline
+Execute each stage sequentially to take a ticket from intake through quarantined Playwright automation and triage:
+
+```bash
+# Stage 1: Intake & test planning (uses MCP issue tracker or local fallback)
+python -m agents.intake_planner_agent
+
+# Stage 2: Structured test case design
+python -m agents.test_design_agent
+
+# Stage 3: Playwright test authoring into tests_playwright/quarantine/
+python -m agents.automation_author_agent
+
+# Stage 4: Execution & failure triage
+python -m agents.execution_triage_agent
+```
+
+### 3. Run Governance Gates Locally
+Validate prompt-injection defenses, trace/token budgets, and assertion quality before opening a PR:
+
+```bash
+python -m governance.prompt_injection_canaries
+python -m governance.trace_budget_assertions
+python governance/mutation_audit.py
+```
+
+### 4. Execute Test Suites
+```bash
+# Governance unit & gate tests
+python -m pytest tests/test_governance_gates.py -v
+
+# Newly generated Playwright tests (quarantine lane)
+python -m pytest tests_playwright/quarantine/ -v
+```
+
+### 5. Launch the Monitoring Dashboard
+```bash
+python -m streamlit run dashboard/app.py
+```
+*(If running without Streamlit, start with `python dashboard/app.py`.)*
+
+### 6. CI/CD Promotion Flow
+1. **PR Governance Gate (`.github/workflows/pr-governance-gate.yml`):** Blocks weak assertions, prompt-injection regressions, and budget overruns on every pull request.
+2. **Quarantine Soak Gate (`.github/workflows/soak-gate.yml`):** Repeatedly runs tests in `tests_playwright/quarantine/` to verify stability before graduating them to `tests_playwright/nightly/`.
